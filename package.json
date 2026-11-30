@@ -58,7 +58,7 @@
 		"@wordpress/interface": "^11.2.0",
 		"classnames": "^2.5.1",
 		"dompurify": "^3.5.0",
-		"lucide-react": "^1.78.0",
+		"lucide-react": "^1.82.0",
 		"openai": "^7.57.0"
 	},
 	"peerDependencies": {
