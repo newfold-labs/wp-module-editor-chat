@@ -134,11 +134,29 @@ export async function deleteTestPage( postId ) {
 	await wordpress.wpCli( `post delete ${ postId } --force`, { failOnNonZeroExit: false } );
 }
 
+const IFRAMED_CANVAS = 'iframe[name="editor-canvas"]';
+const INLINE_CANVAS = '.editor-styles-wrapper';
+
 /**
+ * The block canvas, wherever the editor rendered it.
+ *
+ * WordPress 7.0+ always renders the canvas in an `editor-canvas` iframe. WordPress 6.9 renders it
+ * inline (a `.editor-styles-wrapper` div in the main document) when any registered block uses
+ * apiVersion < 3, so tests that only look inside the iframe fail there. Playwright does not allow
+ * frame locators inside `.or()`, so detect which layout is on the page and return a scope for it.
+ *
  * @param {import('@playwright/test').Page} page
+ * @return {Promise<import('@playwright/test').FrameLocator|import('@playwright/test').Locator>} Canvas scope.
  */
-export function editorCanvasFrame( page ) {
-	return page.frameLocator( 'iframe[name="editor-canvas"]' );
+export async function editorCanvas( page ) {
+	const iframe = page.locator( IFRAMED_CANVAS );
+	await expect( iframe.or( page.locator( INLINE_CANVAS ) ).first() ).toBeAttached( {
+		timeout: 60_000,
+	} );
+	if ( ( await iframe.count() ) > 0 ) {
+		return page.frameLocator( IFRAMED_CANVAS );
+	}
+	return page.locator( INLINE_CANVAS ).first();
 }
 
 /**
@@ -219,7 +237,7 @@ export async function navigateToEditorChat( page, postId, options = {} ) {
  * @return {Promise<string|null>}
  */
 export async function getFirstHeadingClientId( page ) {
-	const canvas = editorCanvasFrame( page );
+	const canvas = await editorCanvas( page );
 	const heading = canvas.locator( 'h2.wp-block-heading' ).first();
 	await heading.waitFor( { state: 'visible', timeout: 30_000 } );
 	const fromDom = await heading.evaluate( ( el ) => {
@@ -252,7 +270,7 @@ export async function getFirstHeadingClientId( page ) {
  * @return {Promise<string|null>} First paragraph client ID.
  */
 export async function getFirstParagraphClientId( page ) {
-	const paragraph = editorCanvasFrame( page ).locator( 'p' ).filter( {
+	const paragraph = ( await editorCanvas( page ) ).locator( 'p' ).filter( {
 		hasText: ORIGINAL_PARAGRAPH,
 	} ).first();
 	await paragraph.waitFor( { state: 'visible', timeout: 30_000 } );
@@ -306,11 +324,15 @@ export async function waitForChatTurnIdle( page ) {
  * @param {string} headingText
  */
 export async function expectHeadingInCanvas( page, headingText ) {
-	const canvas = editorCanvasFrame( page );
-	const match = canvas
-		.getByRole( 'heading', { name: headingText } )
-		.or( canvas.getByText( headingText, { exact: true } ) );
-	await expect( match.first() ).toBeVisible( { timeout: 45_000 } );
+	// Re-resolve the canvas on each attempt: the editor can switch between the inline and the
+	// iframed canvas while it loads (e.g. when a block registers after the first render).
+	await expect( async () => {
+		const canvas = await editorCanvas( page );
+		const match = canvas
+			.getByRole( 'heading', { name: headingText } )
+			.or( canvas.getByText( headingText, { exact: true } ) );
+		await expect( match.first() ).toBeVisible( { timeout: 5_000 } );
+	} ).toPass( { timeout: 45_000 } );
 }
 
 /**
@@ -318,9 +340,12 @@ export async function expectHeadingInCanvas( page, headingText ) {
  * @param {string} text Expected paragraph text.
  */
 export async function expectParagraphInCanvas( page, text ) {
-	await expect( editorCanvasFrame( page ).getByText( text, { exact: true } ).first() ).toBeVisible( {
-		timeout: 45_000,
-	} );
+	await expect( async () => {
+		const canvas = await editorCanvas( page );
+		await expect( canvas.getByText( text, { exact: true } ).first() ).toBeVisible( {
+			timeout: 5_000,
+		} );
+	} ).toPass( { timeout: 45_000 } );
 }
 
 /**
