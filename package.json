@@ -31,7 +31,7 @@
 		"@mcp-b/webmcp-polyfill": "6.2.0",
 		"@wordpress/eslint-plugin": "^28.1.0",
 		"@wordpress/prettier-config": "^5.1.0",
-		"@wordpress/scripts": "^37.2.0",
+		"@wordpress/scripts": "^37.3.0",
 		"autoprefixer": "^10.7.1",
 		"baseline-browser-mapping": "^2.11.42",
 		"concurrently": "^10.0.7",
