@@ -57,7 +57,7 @@
 		"@newfold/wp-module-ai-chat": "^1.1.11",
 		"@wordpress/interface": "^11.3.0",
 		"classnames": "^2.5.1",
-		"dompurify": "^3.5.0",
+		"dompurify": "^3.5.1",
 		"lucide-react": "^1.89.0",
 		"openai": "^7.71.0"
 	},
