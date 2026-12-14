@@ -13,14 +13,12 @@ module.exports = (ctx) => ({
 		require("autoprefixer")({ grid: true }),
 		ctx.env === "production" &&
 			require("cssnano")({
-				preset: [
-					"default",
-					{
-						discardComments: {
-							removeAll: true,
-						},
+				// cssnano 10+: the default preset runs implicitly; plugin settings go under `options`.
+				options: {
+					discardComments: {
+						removeAll: true,
 					},
-				],
+				},
 			}),
 	],
 });
