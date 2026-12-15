@@ -688,6 +688,66 @@ class ChatEditorWPUnitTest extends \lucatume\WPBrowser\TestCase\WPTestCase {
 		$this->assertFileDoesNotExist( $filepath );
 	}
 
+	// ── Elementor detection ────────────────────────────────────────────
+
+	/**
+	 * Detects Elementor builder mode from post meta and builds the edit URL.
+	 *
+	 * @return void
+	 */
+	public function test_get_elementor_info_detects_builder_page() {
+		$page_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		\update_post_meta( $page_id, '_elementor_edit_mode', 'builder' );
+
+		$info = ChatEditor::get_elementor_info( $page_id );
+
+		$this->assertTrue( $info['is_elementor'] );
+		$this->assertStringContainsString( 'post.php?post=' . $page_id, $info['elementor_edit_url'] );
+		$this->assertStringContainsString( 'action=elementor', $info['elementor_edit_url'] );
+	}
+
+	/**
+	 * Non-Elementor pages report no flag and no edit URL.
+	 *
+	 * @return void
+	 */
+	public function test_get_elementor_info_ignores_gutenberg_page() {
+		$page_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+
+		$info = ChatEditor::get_elementor_info( $page_id );
+
+		$this->assertFalse( $info['is_elementor'] );
+		$this->assertSame( '', $info['elementor_edit_url'] );
+		$this->assertFalse( ChatEditor::get_elementor_info( 0 )['is_elementor'] );
+	}
+
+	/**
+	 * Registers the nfd_editor_chat REST field on pages and posts.
+	 *
+	 * @return void
+	 */
+	public function test_register_elementor_rest_fields_registers_field() {
+		ChatEditor::register_elementor_rest_fields();
+
+		$this->assertArrayHasKey( 'nfd_editor_chat', $GLOBALS['wp_rest_additional_fields']['page'] );
+		$this->assertArrayHasKey( 'nfd_editor_chat', $GLOBALS['wp_rest_additional_fields']['post'] );
+	}
+
+	/**
+	 * Elementor-built pages are skipped as classic-theme entry candidates.
+	 *
+	 * @return void
+	 */
+	public function test_classic_theme_candidate_skips_elementor_page() {
+		$page_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		\update_post_meta( $page_id, '_elementor_edit_mode', 'builder' );
+
+		$ref = new \ReflectionMethod( ChatEditor::class, 'is_classic_theme_editor_page_candidate' );
+		$ref->setAccessible( true );
+
+		$this->assertFalse( $ref->invoke( null, $page_id ) );
+	}
+
 	/**
 	 * Classic-theme entry URL targets post.php with referrer (not site-editor.php).
 	 *
