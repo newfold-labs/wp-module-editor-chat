@@ -59,7 +59,7 @@
 		"classnames": "^2.5.1",
 		"dompurify": "^3.5.1",
 		"lucide-react": "^1.91.0",
-		"openai": "^7.74.0"
+		"openai": "^7.74.1"
 	},
 	"peerDependencies": {
 		"@wordpress/core-data": "^7.44.0",
