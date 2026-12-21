@@ -2,36 +2,47 @@
  * WordPress dependencies
  */
 import { Button } from "@wordpress/components";
-import { __ } from "@wordpress/i18n";
+import { __, sprintf } from "@wordpress/i18n";
 
 /**
- * Notice shown instead of the chat when the open page/post was built with
- * Elementor. Editor Chat works on Gutenberg blocks, so it cannot read or edit
- * Elementor's structure; the CTA hands the user to Elementor's own editor.
+ * Notice shown instead of the chat when the open page/post was built with a
+ * third-party page builder (Elementor, Themify Builder). Editor Chat works on
+ * Gutenberg blocks, so it cannot read or edit the builder's structure; the CTA
+ * hands the user to that builder's own editor.
  *
- * @param {Object}  props                   Component props.
- * @param {string}  props.editUrl           Elementor editor URL for the same post.
- * @param {boolean} props.elementorActive   Whether the Elementor plugin is active.
+ * @param {Object}  props                 Component props.
+ * @param {string}  props.editUrl         Builder editor URL for the same post.
+ * @param {boolean} props.builderActive   Whether that builder is available in this install.
+ * @param {string}  [props.builderLabel]  Builder display name (default "Elementor").
  * @return {Element} The notice.
  */
-const ElementorNotice = ({ editUrl, elementorActive }) => {
-	const showCta = elementorActive && !!editUrl;
+const ElementorNotice = ({ editUrl, builderActive, builderLabel = "Elementor" }) => {
+	const showCta = builderActive && !!editUrl;
 
 	return (
 		<div className="nfd-editor-chat-elementor-notice" role="alert">
 			<p className="nfd-editor-chat-elementor-notice__title">
-				{__("This page was built with Elementor", "wp-module-editor-chat")}
+				{sprintf(
+					/* translators: %s: page builder name, e.g. Elementor or Themify Builder. */
+					__("This page was built with %s", "wp-module-editor-chat"),
+					builderLabel
+				)}
 			</p>
 			<p>
-				{__(
-					"It can't be edited with this editor. You can keep editing it in Elementor.",
-					"wp-module-editor-chat"
+				{sprintf(
+					/* translators: %s: page builder name, e.g. Elementor or Themify Builder. */
+					__("It can't be edited with this editor. You can keep editing it in %s.", "wp-module-editor-chat"),
+					builderLabel
 				)}
 			</p>
 			{showCta && (
 				<div className="nfd-editor-chat-elementor-notice__actions">
 					<Button variant="primary" size="small" href={editUrl}>
-						{__("Open in Elementor", "wp-module-editor-chat")}
+						{sprintf(
+							/* translators: %s: page builder name, e.g. Elementor or Themify Builder. */
+							__("Open in %s", "wp-module-editor-chat"),
+							builderLabel
+						)}
 					</Button>
 				</div>
 			)}

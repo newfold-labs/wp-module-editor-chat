@@ -53,7 +53,12 @@ const ChatEditorContent = () => {
 	useChatSlideAnimation(SIDEBAR_SCOPE, SIDEBAR_NAME);
 
 	const { setShowTemplate } = useEditorControls();
-	const { isElementor, editUrl: elementorEditUrl, elementorActive } = useElementorCurrentPage();
+	const {
+		isBuilderPage,
+		builderLabel,
+		builderEditUrl,
+		builderActive,
+	} = useElementorCurrentPage();
 	const [templateLocked, setTemplateLocked] = useState(false);
 	const {
 		messages,
@@ -99,8 +104,8 @@ const ChatEditorContent = () => {
 	// trigger the same processing effect used by the toolbar popover.
 	const sendWithBlockFeedback = useCallback(
 		(apiMessage, displayMessage = apiMessage, ...rest) => {
-			// Elementor-built pages have no editable block tree here.
-			if (isElementor) {
+			// Third-party builder pages (Elementor, Themify Builder) have no editable block tree here.
+			if (isBuilderPage) {
 				return undefined;
 			}
 			const selected = select("core/block-editor").getSelectedBlock();
@@ -117,14 +122,14 @@ const ChatEditorContent = () => {
 			}
 			return handleSendMessage(enrichedMessage, displayMessage, editClientId, ...rest);
 		},
-		[handleSendMessage, isElementor]
+		[handleSendMessage, isBuilderPage]
 	);
 
 	// Listen for messages dispatched from the block toolbar popover.
 	useEffect(() => {
 		const handler = (e) => {
 			const message = e.detail?.message;
-			if (!message || isElementor) return;
+			if (!message || isBuilderPage) return;
 
 			const clientId = e.detail?.clientId || null;
 			const enrichedMessage = formatImageEditUserMessage(message, clientId);
@@ -134,7 +139,7 @@ const ChatEditorContent = () => {
 		};
 		window.addEventListener(CHAT_SEND_EVENT, handler);
 		return () => window.removeEventListener(CHAT_SEND_EVENT, handler);
-	}, [enableComplementaryArea, handleSendMessage, isElementor]);
+	}, [enableComplementaryArea, handleSendMessage, isBuilderPage]);
 
 	// Phase 2: After template is locked (site editor), or immediately on post block editor.
 	useEffect(() => {
@@ -202,8 +207,12 @@ const ChatEditorContent = () => {
 				}
 			>
 				<div className="nfd-editor-chat-sidebar__content">
-					{isElementor && (
-						<ElementorNotice editUrl={elementorEditUrl} elementorActive={elementorActive} />
+					{isBuilderPage && (
+						<ElementorNotice
+							editUrl={builderEditUrl}
+							builderActive={builderActive}
+							builderLabel={builderLabel}
+						/>
 					)}
 					<ResumeNotices
 						pageConflict={pageConflict}
@@ -216,7 +225,7 @@ const ChatEditorContent = () => {
 						disabled={isLoading}
 					/>
 					{visibleMessages.length === 0 ? (
-						isElementor ? null : <WelcomeScreen onSendMessage={sendWithBlockFeedback} />
+						isBuilderPage ? null : <WelcomeScreen onSendMessage={sendWithBlockFeedback} />
 					) : (
 						<EditorChatMessages
 							messages={visibleMessages}
@@ -233,7 +242,7 @@ const ChatEditorContent = () => {
 					<ChatInput
 						onSendMessage={sendWithBlockFeedback}
 						onStopRequest={handleStopRequest}
-						disabled={isLoading || readOnly || isElementor}
+						disabled={isLoading || readOnly || isBuilderPage}
 					/>
 				</div>
 			</PluginSidebar>

@@ -8,15 +8,23 @@ import { store as editorDataStore } from "@wordpress/editor";
 /**
  * Internal dependencies
  */
-import { getElementorInfo, isElementorPluginActive } from "../utils/elementor";
+import {
+	getElementorInfo,
+	getPageBuilderInfo,
+	getThemifyInfo,
+	isBuilderPluginActive,
+	isElementorPluginActive,
+	isThemifyBuilderPluginActive,
+} from "../utils/elementor";
 
 /**
- * Elementor state for the post currently open in the editor.
+ * Page builder state for the post currently open in the editor.
  *
  * Reads the `nfd_editor_chat` REST field on the current page/post entity so
- * the flag follows SPA navigation in the Site Editor.
+ * the flags follow SPA navigation in the Site Editor. `builder` is the
+ * generic view (`elementor`, `themify`, or null) used to guard the chat.
  *
- * @return {{ isElementor: boolean, editUrl: string, elementorActive: boolean, postId: number, postType: string }} Elementor state for the current post.
+ * @return {{ isElementor: boolean, editUrl: string, elementorActive: boolean, isThemify: boolean, themifyEditUrl: string, themifyActive: boolean, builder: string|null, builderLabel: string, builderEditUrl: string, builderActive: boolean, isBuilderPage: boolean, postId: number, postType: string }} Builder state for the current post.
  */
 export default function useElementorCurrentPage() {
 	const { postId, postType, record } = useSelect((select) => {
@@ -32,11 +40,21 @@ export default function useElementorCurrentPage() {
 	}, []);
 
 	const { isElementor, editUrl } = getElementorInfo(record);
+	const { isThemify, editUrl: themifyEditUrl } = getThemifyInfo(record);
+	const pageBuilder = getPageBuilderInfo(record);
 
 	return {
 		isElementor,
 		editUrl,
 		elementorActive: isElementorPluginActive(),
+		isThemify,
+		themifyEditUrl,
+		themifyActive: isThemifyBuilderPluginActive(),
+		builder: pageBuilder.builder,
+		builderLabel: pageBuilder.label,
+		builderEditUrl: pageBuilder.editUrl,
+		builderActive: isBuilderPluginActive(pageBuilder.builder),
+		isBuilderPage: pageBuilder.builder !== null,
 		postId,
 		postType,
 	};

@@ -733,6 +733,79 @@ class ChatEditorWPUnitTest extends \lucatume\WPBrowser\TestCase\WPTestCase {
 		$this->assertArrayHasKey( 'nfd_editor_chat', $GLOBALS['wp_rest_additional_fields']['post'] );
 	}
 
+	// ── Themify Builder detection ──────────────────────────────────────
+
+	/**
+	 * Detects Themify Builder pages from builder data meta and builds the deep link.
+	 *
+	 * @return void
+	 */
+	public function test_get_themify_info_detects_builder_page() {
+		$page_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		\update_post_meta( $page_id, '_themify_builder_settings_json', '[{"cols":[{"modules":[]}]}]' );
+
+		$info = ChatEditor::get_themify_info( $page_id );
+
+		$this->assertTrue( $info['is_themify_builder'] );
+		$this->assertSame( \get_permalink( $page_id ) . '#builder_active', $info['themify_edit_url'] );
+	}
+
+	/**
+	 * Legacy Themify Builder settings meta also counts; empty builder data does not.
+	 *
+	 * @return void
+	 */
+	public function test_get_themify_info_legacy_meta_and_empty_data() {
+		$legacy_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		\update_post_meta( $legacy_id, '_themify_builder_settings', array( array( 'cols' => array() ) ) );
+		$this->assertTrue( ChatEditor::get_themify_info( $legacy_id )['is_themify_builder'] );
+
+		$empty_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		\update_post_meta( $empty_id, '_themify_builder_settings_json', '[]' );
+		$info = ChatEditor::get_themify_info( $empty_id );
+		$this->assertFalse( $info['is_themify_builder'] );
+		$this->assertSame( '', $info['themify_edit_url'] );
+		$this->assertFalse( ChatEditor::get_themify_info( 0 )['is_themify_builder'] );
+	}
+
+	/**
+	 * Generic page builder info reports the owning builder, Elementor first.
+	 *
+	 * @return void
+	 */
+	public function test_get_page_builder_info_reports_builder() {
+		$themify_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		\update_post_meta( $themify_id, '_themify_builder_settings_json', '[{"cols":[]}]' );
+
+		$info = ChatEditor::get_page_builder_info( $themify_id );
+		$this->assertSame( 'themify', $info['builder'] );
+		$this->assertSame( 'Themify Builder', $info['builder_label'] );
+		$this->assertStringEndsWith( '#builder_active', $info['builder_edit_url'] );
+
+		$both_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		\update_post_meta( $both_id, '_themify_builder_settings_json', '[{"cols":[]}]' );
+		\update_post_meta( $both_id, '_elementor_edit_mode', 'builder' );
+		$this->assertSame( 'elementor', ChatEditor::get_page_builder_info( $both_id )['builder'] );
+
+		$plain_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->assertSame( '', ChatEditor::get_page_builder_info( $plain_id )['builder'] );
+	}
+
+	/**
+	 * Themify-built pages are skipped as classic-theme entry candidates.
+	 *
+	 * @return void
+	 */
+	public function test_classic_theme_candidate_skips_themify_page() {
+		$page_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		\update_post_meta( $page_id, '_themify_builder_settings_json', '[{"cols":[]}]' );
+
+		$ref = new \ReflectionMethod( ChatEditor::class, 'is_classic_theme_editor_page_candidate' );
+		$ref->setAccessible( true );
+
+		$this->assertFalse( $ref->invoke( null, $page_id ) );
+	}
+
 	/**
 	 * Elementor-built pages are skipped as classic-theme entry candidates.
 	 *
