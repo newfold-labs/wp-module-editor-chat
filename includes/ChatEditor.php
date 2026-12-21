@@ -72,7 +72,7 @@ final class ChatEditor {
 	 * @return array{is_elementor: bool, elementor_edit_url: string}
 	 */
 	public static function get_elementor_info( $post_id ) {
-		$post_id     = (int) $post_id;
+		$post_id      = (int) $post_id;
 		$is_elementor = $post_id > 0 && 'builder' === \get_post_meta( $post_id, '_elementor_edit_mode', true );
 
 		return array(
@@ -84,10 +84,94 @@ final class ChatEditor {
 	}
 
 	/**
-	 * Expose Elementor info on page/post REST entities as `nfd_editor_chat`.
+	 * Whether Themify Builder is available in this install (plugin or Themify theme framework).
 	 *
-	 * The Page Selector and the chat read this field to flag Elementor-built
-	 * content instead of guessing from rendered markup.
+	 * @return bool
+	 */
+	public static function is_themify_builder_active() {
+		return \defined( 'THEMIFY_VERSION' ) || \class_exists( 'Themify_Builder' );
+	}
+
+	/**
+	 * Themify Builder editing info for a post (page or post).
+	 *
+	 * A post counts as Themify-built when it carries non-empty Builder data in
+	 * the `_themify_builder_settings_json` post meta (the legacy
+	 * `_themify_builder_settings` meta is honored too). Themify's frontend
+	 * builder has no admin URL: it activates on the post permalink when the
+	 * `#builder_active` hash is present ("Turn On Builder" deep link).
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array{is_themify_builder: bool, themify_edit_url: string}
+	 */
+	public static function get_themify_info( $post_id ) {
+		$post_id = (int) $post_id;
+
+		$is_themify = false;
+		if ( $post_id > 0 ) {
+			$builder_json = \get_post_meta( $post_id, '_themify_builder_settings_json', true );
+			$builder_json = \is_string( $builder_json ) ? \trim( $builder_json ) : '';
+			$is_themify   = '' !== $builder_json && '[]' !== $builder_json && '{}' !== $builder_json;
+
+			if ( ! $is_themify ) {
+				$is_themify = ! empty( \get_post_meta( $post_id, '_themify_builder_settings', true ) );
+			}
+		}
+
+		$edit_url = '';
+		if ( $is_themify ) {
+			$permalink = \get_permalink( $post_id );
+			$edit_url  = $permalink ? $permalink . '#builder_active' : '';
+		}
+
+		return array(
+			'is_themify_builder' => $is_themify,
+			'themify_edit_url'   => $edit_url,
+		);
+	}
+
+	/**
+	 * Generic third-party page builder info for a post.
+	 *
+	 * Returns the first supported builder that built the post (Elementor takes
+	 * precedence), so callers can guard Editor Chat without caring which
+	 * builder it is. `builder` is empty for natively edited posts.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array{builder: string, builder_label: string, builder_edit_url: string}
+	 */
+	public static function get_page_builder_info( $post_id ) {
+		$elementor = self::get_elementor_info( $post_id );
+		if ( $elementor['is_elementor'] ) {
+			return array(
+				'builder'          => 'elementor',
+				'builder_label'    => 'Elementor',
+				'builder_edit_url' => $elementor['elementor_edit_url'],
+			);
+		}
+
+		$themify = self::get_themify_info( $post_id );
+		if ( $themify['is_themify_builder'] ) {
+			return array(
+				'builder'          => 'themify',
+				'builder_label'    => 'Themify Builder',
+				'builder_edit_url' => $themify['themify_edit_url'],
+			);
+		}
+
+		return array(
+			'builder'          => '',
+			'builder_label'    => '',
+			'builder_edit_url' => '',
+		);
+	}
+
+	/**
+	 * Expose page builder info on page/post REST entities as `nfd_editor_chat`.
+	 *
+	 * The Page Selector and the chat read this field to flag content built
+	 * with a third-party builder (Elementor, Themify Builder) instead of
+	 * guessing from rendered markup.
 	 *
 	 * @return void
 	 */
@@ -97,14 +181,25 @@ final class ChatEditor {
 			'nfd_editor_chat',
 			array(
 				'get_callback' => static function ( $post ) {
-					return self::get_elementor_info( (int) ( $post['id'] ?? 0 ) );
+					$post_id = (int) ( $post['id'] ?? 0 );
+
+					return \array_merge(
+						self::get_elementor_info( $post_id ),
+						self::get_themify_info( $post_id ),
+						self::get_page_builder_info( $post_id )
+					);
 				},
 				'schema'       => array(
-					'description' => 'Editor Chat Elementor detection info.',
+					'description' => 'Editor Chat page builder detection info.',
 					'type'        => 'object',
 					'properties'  => array(
 						'is_elementor'       => array( 'type' => 'boolean' ),
 						'elementor_edit_url' => array( 'type' => 'string' ),
+						'is_themify_builder' => array( 'type' => 'boolean' ),
+						'themify_edit_url'   => array( 'type' => 'string' ),
+						'builder'            => array( 'type' => 'string' ),
+						'builder_label'      => array( 'type' => 'string' ),
+						'builder_edit_url'   => array( 'type' => 'string' ),
 					),
 				),
 			)
@@ -352,21 +447,22 @@ final class ChatEditor {
 			);
 
 			$args = array(
-				'nonce'               => \wp_create_nonce( 'wp_rest' ),
-				'nfdRestURL'          => \get_home_url() . '/index.php?rest_route=/nfd-editor-chat/v1',
-				'mcpUrl'              => \esc_url_raw( \rest_url( 'blu/mcp' ) ),
-				'configEndpoint'      => \esc_url_raw( \rest_url( 'nfd-editor-chat/v1/config' ) ),
-				'homeUrl'             => \esc_url( \get_home_url() ),
-				'wpVer'               => \esc_html( \get_bloginfo( 'version' ) ),
-				'nfdChatVersion'      => \esc_html( NFD_EDITOR_CHAT_VERSION ),
-				'model'               => defined( 'NFD_EDITOR_CHAT_MODEL' ) ? \NFD_EDITOR_CHAT_MODEL : '',
-				'site'                => self::get_site_context(),
-				'pagesCount'          => \array_sum( (array) \wp_count_posts( 'page' ) ),
-				'editorType'          => $editor_type,
-				'brand'               => BrandConfig::get_brand_for_editor_chat_js(),
-				'elementorActive'     => self::is_elementor_active(),
-				'isEditor'            => Permissions::is_editor(),
-				'canEditThemeOptions' => \current_user_can( 'edit_theme_options' ),
+				'nonce'                => \wp_create_nonce( 'wp_rest' ),
+				'nfdRestURL'           => \get_home_url() . '/index.php?rest_route=/nfd-editor-chat/v1',
+				'mcpUrl'               => \esc_url_raw( \rest_url( 'blu/mcp' ) ),
+				'configEndpoint'       => \esc_url_raw( \rest_url( 'nfd-editor-chat/v1/config' ) ),
+				'homeUrl'              => \esc_url( \get_home_url() ),
+				'wpVer'                => \esc_html( \get_bloginfo( 'version' ) ),
+				'nfdChatVersion'       => \esc_html( NFD_EDITOR_CHAT_VERSION ),
+				'model'                => defined( 'NFD_EDITOR_CHAT_MODEL' ) ? \NFD_EDITOR_CHAT_MODEL : '',
+				'site'                 => self::get_site_context(),
+				'pagesCount'           => \array_sum( (array) \wp_count_posts( 'page' ) ),
+				'editorType'           => $editor_type,
+				'brand'                => BrandConfig::get_brand_for_editor_chat_js(),
+				'elementorActive'      => self::is_elementor_active(),
+				'themifyBuilderActive' => self::is_themify_builder_active(),
+				'isEditor'             => Permissions::is_editor(),
+				'canEditThemeOptions'  => \current_user_can( 'edit_theme_options' ),
 			);
 
 			$upgrade_banner_data = self::get_plan_upgrade_banner_data();
@@ -656,8 +752,8 @@ final class ChatEditor {
 			return false;
 		}
 
-		// Elementor-built pages cannot be edited here; never auto-open one.
-		if ( self::get_elementor_info( $post_id )['is_elementor'] ) {
+		// Third-party builder pages (Elementor, Themify Builder) cannot be edited here; never auto-open one.
+		if ( '' !== self::get_page_builder_info( $post_id )['builder'] ) {
 			return false;
 		}
 
