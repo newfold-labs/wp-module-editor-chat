@@ -18,6 +18,7 @@ import type { MouseEvent } from "react";
 import { useDebouncedValue } from "./utils";
 import { BASE_PAGE_QUERY, HAS_LARGE_PAGE_COUNT } from "./constants";
 import { usePageSelector } from "./context";
+import { getElementorInfo } from "../../../../../utils/elementor";
 import { DropdownMenuItem, DropdownMenuSection } from "../dropdown-menu";
 import { CheckIcon, MagnifyingGlassIcon } from "../../icons";
 
@@ -75,17 +76,37 @@ export default function PageSelectorInner() {
 					<>
 						{pages.map((page) => {
 							const isSelected = currentPage.id === page.id;
+							const { isElementor } = getElementorInfo(page);
 							const handleClick = (event: MouseEvent) => navigate(page.id, event);
 
 							return (
 								<DropdownMenuItem
 									key={page.id}
 									onClick={(event: MouseEvent) => handleClick(event)}
+									disabled={isElementor}
+									aria-label={
+										isElementor
+											? `${page.title.rendered} — ${__(
+													"Built with Elementor, can't be edited here",
+													"wp-module-editor-chat"
+												)}`
+											: undefined
+									}
+									title={
+										isElementor
+											? __("Built with Elementor — can't be edited here", "wp-module-editor-chat")
+											: undefined
+									}
 									endDecoration={isSelected ? <CheckIcon /> : undefined}
 								>
 									{page.title.rendered}
 									{page.status === "draft" && (
 										<strong> - {__("Draft", "wp-module-editor-chat")}</strong>
+									)}
+									{isElementor && (
+										<span className="nfd-editor-chat__page-selector__elementor-badge">
+											{__("Elementor", "wp-module-editor-chat")}
+										</span>
 									)}
 								</DropdownMenuItem>
 							);

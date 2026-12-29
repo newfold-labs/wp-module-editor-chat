@@ -91,7 +91,28 @@
 		padding-block: 24px;
 	}
 
+	.nfd-editor-chat__page-selector__elementor-badge {
+		background: #f0f0f1;
+		border: 1px solid #dcdcde;
+		border-radius: 999px;
+		color: #50575e;
+		display: inline-block;
+		font-size: 10px;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		line-height: 1.6;
+		margin-left: 8px;
+		padding: 0 6px;
+		text-transform: uppercase;
+		vertical-align: middle;
+	}
+
 	.nfd-editor-chat__dropdown-menu__item.components-button {
+
+		&:disabled {
+			cursor: not-allowed;
+			opacity: 0.55;
+		}
 
 		.nfd-editor-chat__dropdown-menu__item__end-decoration {
 

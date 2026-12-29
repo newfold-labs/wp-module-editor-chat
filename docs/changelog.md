@@ -11,6 +11,7 @@ updated: 2026-11-06
 
 ### Added
 
+- **Elementor guardrail.** Pages/posts built with Elementor (`_elementor_edit_mode=builder`, exposed as the `nfd_editor_chat` REST field on `page`/`post`) now show a notice in Editor Chat — “This page was built with Elementor… Open in Elementor” (`post.php?post=<id>&action=elementor`) — with the chat input disabled and no welcome screen. In the header Page Selector, Elementor pages carry an “Elementor” badge and can't be selected. Classic-theme Editor Chat entry no longer auto-opens an Elementor-built page. No content is converted or modified.
 - **Editor chat history.** Chats are stored in the custom table `{prefix}nfd_editor_chats` and exposed through `nfd-editor-chat/v1/conversations` (list, read, create, update, soft delete), scoped to the current user and site and limited to users who can edit pages. A history button in the editor toolbar, just before "New chat", lists previous chats (20 per page) and resumes or deletes them. See [conversation-history.md](conversation-history.md).
 - Resuming a chat handles a deleted or trashed page (read-only note), a different page (open it or continue read-only) and a page edited since (drift banner), and adds a one-shot system note on the first turn so the model re-reads the current block tree.
 - One-time migration of the legacy `localStorage` chat to the server (flag `nfd-editor-chat-migrated`).

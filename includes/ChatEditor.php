@@ -52,7 +52,73 @@ final class ChatEditor {
 	/**
 	 * Register REST API routes.
 	 */
+	/**
+	 * Whether the Elementor plugin is active in this install.
+	 *
+	 * @return bool
+	 */
+	public static function is_elementor_active() {
+		return \defined( 'ELEMENTOR_VERSION' ) || \class_exists( '\Elementor\Plugin' );
+	}
+
+	/**
+	 * Elementor editing info for a post (page or post).
+	 *
+	 * A post counts as Elementor-built when Elementor's builder edit mode is
+	 * stored on it. The edit URL targets Elementor's own editor for the same
+	 * post; callers should only offer it when Elementor is active.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array{is_elementor: bool, elementor_edit_url: string}
+	 */
+	public static function get_elementor_info( $post_id ) {
+		$post_id     = (int) $post_id;
+		$is_elementor = $post_id > 0 && 'builder' === \get_post_meta( $post_id, '_elementor_edit_mode', true );
+
+		return array(
+			'is_elementor'       => $is_elementor,
+			'elementor_edit_url' => $is_elementor
+				? \admin_url( 'post.php?post=' . $post_id . '&action=elementor' )
+				: '',
+		);
+	}
+
+	/**
+	 * Expose Elementor info on page/post REST entities as `nfd_editor_chat`.
+	 *
+	 * The Page Selector and the chat read this field to flag Elementor-built
+	 * content instead of guessing from rendered markup.
+	 *
+	 * @return void
+	 */
+	public static function register_elementor_rest_fields() {
+		\register_rest_field(
+			array( 'page', 'post' ),
+			'nfd_editor_chat',
+			array(
+				'get_callback' => static function ( $post ) {
+					return self::get_elementor_info( (int) ( $post['id'] ?? 0 ) );
+				},
+				'schema'       => array(
+					'description' => 'Editor Chat Elementor detection info.',
+					'type'        => 'object',
+					'properties'  => array(
+						'is_elementor'       => array( 'type' => 'boolean' ),
+						'elementor_edit_url' => array( 'type' => 'string' ),
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Register REST API routes.
+	 *
+	 * @return void
+	 */
 	public static function register_rest_routes() {
+		self::register_elementor_rest_fields();
+
 		\register_rest_route(
 			'nfd-editor-chat/v1',
 			'/config',
@@ -298,6 +364,7 @@ final class ChatEditor {
 				'pagesCount'          => \array_sum( (array) \wp_count_posts( 'page' ) ),
 				'editorType'          => $editor_type,
 				'brand'               => BrandConfig::get_brand_for_editor_chat_js(),
+				'elementorActive'     => self::is_elementor_active(),
 				'isEditor'            => Permissions::is_editor(),
 				'canEditThemeOptions' => \current_user_can( 'edit_theme_options' ),
 			);
@@ -586,6 +653,11 @@ final class ChatEditor {
 		}
 
 		if ( ! \current_user_can( 'edit_post', $post_id ) ) {
+			return false;
+		}
+
+		// Elementor-built pages cannot be edited here; never auto-open one.
+		if ( self::get_elementor_info( $post_id )['is_elementor'] ) {
 			return false;
 		}
 
