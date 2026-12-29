@@ -31,7 +31,9 @@ class ChatEditorWPUnitTest extends \lucatume\WPBrowser\TestCase\WPTestCase {
 	 * @return void
 	 */
 	public function tearDown(): void {
-		unset( $_GET['referrer'] );
+		unset( $_GET['referrer'], $_GET['post'], $_GET['p'] );
+		$GLOBALS['pagenow'] = 'index.php'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulates the request.
+		\set_current_screen( 'front' );
 		parent::tearDown();
 	}
 
@@ -956,5 +958,196 @@ class ChatEditorWPUnitTest extends \lucatume\WPBrowser\TestCase\WPTestCase {
 		\remove_filter( 'wp_redirect', $throw_on_redirect );
 		unset( $_GET['referrer'] );
 		\switch_theme( $stylesheet );
+	}
+
+	/**
+	 * Set up a classic theme with a static front page and a second page.
+	 *
+	 * @param array $args Overrides for the second post.
+	 * @return int[] Front page ID and second post ID.
+	 */
+	private function create_classic_theme_pages( $args = array() ) {
+		\switch_theme( self::CLASSIC_TEST_THEME );
+
+		$page  = array(
+			'post_type'   => 'page',
+			'post_status' => 'publish',
+		);
+		$front = self::factory()->post->create( $page );
+		$other = self::factory()->post->create( \array_merge( $page, $args ) );
+
+		\update_option( 'show_on_front', 'page' );
+		\update_option( 'page_on_front', $front );
+
+		return array( $front, $other );
+	}
+
+	/**
+	 * Simulate an admin request.
+	 *
+	 * @param string $page  Admin page file.
+	 * @param array  $query Query parameters.
+	 * @return void
+	 */
+	private function set_admin_request( $page, $query = array() ) {
+		\set_current_screen( 'edit-page' );
+		$GLOBALS['pagenow'] = $page; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulates the request.
+		foreach ( $query as $key => $value ) {
+			$_GET[ $key ] = $value;
+		}
+	}
+
+	/**
+	 * Assert which post the entry URL opens.
+	 *
+	 * @param int    $post_id Expected post ID.
+	 * @param string $url     URL to check, defaults to the entry URL.
+	 * @return void
+	 */
+	private function assert_opens_post( $post_id, $url = '' ) {
+		$url = $url ? $url : ChatEditor::get_editor_entry_url();
+		\wp_parse_str( (string) \wp_parse_url( $url, PHP_URL_QUERY ), $query );
+
+		$this->assertStringContainsString( '/post.php?', $url );
+		$this->assertSame( (string) $post_id, $query['post'] );
+		$this->assertSame( 'nfd-editor-chat', $query['referrer'] );
+	}
+
+	/**
+	 * Classic-theme entry opens the page being edited, including drafts.
+	 *
+	 * @return void
+	 */
+	public function test_classic_entry_opens_page_being_edited() {
+		list( , $draft ) = $this->create_classic_theme_pages( array( 'post_status' => 'draft' ) );
+		$this->set_admin_request( 'post.php', array( 'post' => (string) $draft ) );
+
+		$this->assert_opens_post( $draft );
+	}
+
+	/**
+	 * Classic-theme entry opens the page being viewed on the front end.
+	 *
+	 * @return void
+	 */
+	public function test_classic_entry_opens_page_being_viewed() {
+		list( , $other ) = $this->create_classic_theme_pages();
+		$this->go_to( \get_permalink( $other ) );
+
+		$this->assert_opens_post( $other );
+	}
+
+	/**
+	 * Privacy policy page opens when it is the page being edited.
+	 *
+	 * @return void
+	 */
+	public function test_classic_entry_opens_privacy_page_being_edited() {
+		list( , $privacy ) = $this->create_classic_theme_pages();
+		\update_option( 'wp_page_for_privacy_policy', $privacy );
+		$this->set_admin_request( 'post.php', array( 'post' => (string) $privacy ) );
+
+		$this->assert_opens_post( $privacy );
+	}
+
+	/**
+	 * Classic-theme entry falls back to the front page when the request has no usable post.
+	 *
+	 * @dataProvider unusable_requests
+	 *
+	 * @param string $page  Admin page file.
+	 * @param array  $query Query parameters.
+	 * @return void
+	 */
+	public function test_classic_entry_falls_back_to_front_page( $page, $query ) {
+		list( $front ) = $this->create_classic_theme_pages();
+		$this->set_admin_request( $page, $query );
+
+		$this->assert_opens_post( $front );
+	}
+
+	/**
+	 * Requests that do not identify an editable post.
+	 *
+	 * @return array[]
+	 */
+	public function unusable_requests() {
+		return array(
+			'dashboard'         => array( 'index.php', array() ),
+			'missing post'      => array( 'post.php', array( 'post' => '99999999' ) ),
+			'array post'        => array( 'post.php', array( 'post' => array( '1' ) ) ),
+			'site editor root'  => array( 'site-editor.php', array( 'p' => '/' ) ),
+			'site editor other' => array( 'site-editor.php', array( 'p' => '/wp_template/theme//home' ) ),
+		);
+	}
+
+	/**
+	 * Posts the chat cannot run on, or that are trashed, are not opened.
+	 *
+	 * @return void
+	 */
+	public function test_classic_entry_skips_trashed_and_non_block_editor_posts() {
+		list( $front, $other ) = $this->create_classic_theme_pages();
+		$this->set_admin_request( 'post.php', array( 'post' => (string) $other ) );
+
+		$disable = static function ( $use_block_editor, $post ) use ( $other ) {
+			return $post->ID === $other ? false : $use_block_editor;
+		};
+		\add_filter( 'use_block_editor_for_post', $disable, 10, 2 );
+		$this->assert_opens_post( $front );
+		\remove_filter( 'use_block_editor_for_post', $disable, 10 );
+
+		$this->assert_opens_post( $other );
+		\wp_trash_post( $other );
+		$this->assert_opens_post( $front );
+	}
+
+	/**
+	 * The host filter still wins over the current page.
+	 *
+	 * @return void
+	 */
+	public function test_classic_entry_filter_wins_over_current_page() {
+		list( $front, $other ) = $this->create_classic_theme_pages();
+		$this->set_admin_request( 'post.php', array( 'post' => (string) $other ) );
+
+		$filter = static function () use ( $front ) {
+			return $front;
+		};
+		\add_filter( 'nfd_editor_chat_classic_theme_post_id', $filter );
+		$this->assert_opens_post( $front );
+		\remove_filter( 'nfd_editor_chat_classic_theme_post_id', $filter );
+	}
+
+	/**
+	 * Site Editor page links redirect to the requested page on classic themes.
+	 *
+	 * @return void
+	 */
+	public function test_classic_redirect_keeps_requested_page() {
+		list( , $other ) = $this->create_classic_theme_pages();
+		$this->set_admin_request(
+			'site-editor.php',
+			array(
+				'p'        => '/page/' . $other,
+				'referrer' => 'nfd-editor-chat',
+			)
+		);
+
+		$location = '';
+		$capture  = static function ( $redirect ) use ( &$location ) {
+			$location = $redirect;
+			throw new \RuntimeException( 'redirect' );
+		};
+		\add_filter( 'wp_redirect', $capture );
+
+		try {
+			ChatEditor::maybe_redirect_classic_theme_chat_entry();
+			$this->fail( 'Expected redirect.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'redirect', $e->getMessage() );
+		}
+
+		$this->assert_opens_post( $other, $location );
 	}
 }

@@ -1,7 +1,10 @@
 /**
  * Navigation helpers for editor content (pages in Site Editor, posts/CPT in post editor).
+ * Classic themes have no Site Editor, so pages open in the post editor there too.
  */
 import { addQueryArgs } from "@wordpress/url";
+
+import { isSiteEditor } from "../utils/editorEnvironment";
 
 /** Post types opened in Site Editor via SPA navigation (pushState). */
 export const SITE_EDITOR_SPA_TYPES = new Set(["page"]);
@@ -44,7 +47,7 @@ export function getPostTypeFromAbility(abilityName) {
  * @return {string} Relative admin URL.
  */
 export function getEditUrl(postType, id) {
-	if (postType === "page") {
+	if (postType === "page" && isSiteEditor()) {
 		const base = window.__experimentalExtensibleSiteEditor
 			? "admin.php?page=site-editor-v2"
 			: "site-editor.php";
@@ -74,7 +77,8 @@ export function getEditUrl(postType, id) {
 export function loadEditorEntity(postType, entityId, { fullPageLoad = false } = {}) {
 	const url = getEditUrl(postType, entityId);
 
-	if (!fullPageLoad && SITE_EDITOR_SPA_TYPES.has(postType)) {
+	// The post editor has no client-side router, so it always needs a full load.
+	if (!fullPageLoad && isSiteEditor() && SITE_EDITOR_SPA_TYPES.has(postType)) {
 		window.history.pushState({}, "", url);
 		window.dispatchEvent(new PopStateEvent("popstate"));
 		return;
@@ -84,7 +88,7 @@ export function loadEditorEntity(postType, entityId, { fullPageLoad = false } = 
 }
 
 /**
- * Navigate to a page inside the Site Editor without a full reload.
+ * Navigate to a page (without a full reload in the Site Editor).
  *
  * @param {number} pageId Page post ID.
  */
@@ -93,7 +97,7 @@ export function loadPage(pageId) {
 }
 
 /**
- * Open a page in the Site Editor in a new tab.
+ * Open a page in the current editor type in a new tab.
  *
  * @param {number} pageId Page post ID.
  */

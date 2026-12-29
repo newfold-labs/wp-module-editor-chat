@@ -517,12 +517,29 @@ final class ChatEditor {
 	}
 
 	/**
-	 * Pick a page to edit in the block editor when the active theme is not a block theme.
+	 * Pick a post to edit in the block editor when the active theme is not a block theme.
+	 *
+	 * Order: filter override, current post, static front page, latest modified page.
 	 *
 	 * @return int Post ID or 0 when no suitable page exists.
 	 */
 	private static function get_classic_theme_editor_post_id() {
 		$candidate_ids = array();
+
+		/**
+		 * Overrides the page opened from the admin bar on classic themes.
+		 *
+		 * @param int $post_id Post ID, or 0 to use the default selection logic.
+		 */
+		$override = (int) \apply_filters( 'nfd_editor_chat_classic_theme_post_id', 0 );
+		if ( $override > 0 && self::is_classic_theme_editor_page_candidate( $override ) ) {
+			return $override;
+		}
+
+		$current_post_id = self::get_current_request_post_id();
+		if ( $current_post_id > 0 && self::can_open_in_editor_chat( $current_post_id ) ) {
+			return $current_post_id;
+		}
 
 		$front_page = (int) \get_option( 'page_on_front' );
 		if ( $front_page > 0 ) {
@@ -546,16 +563,6 @@ final class ChatEditor {
 			$candidate_ids[] = (int) $page_id;
 		}
 
-		/**
-		 * Overrides the page opened from the admin bar on classic themes.
-		 *
-		 * @param int $post_id Post ID, or 0 to use the default selection logic.
-		 */
-		$override = (int) \apply_filters( 'nfd_editor_chat_classic_theme_post_id', 0 );
-		if ( $override > 0 ) {
-			array_unshift( $candidate_ids, $override );
-		}
-
 		$seen = array();
 		foreach ( $candidate_ids as $post_id ) {
 			if ( $post_id <= 0 || isset( $seen[ $post_id ] ) ) {
@@ -571,6 +578,50 @@ final class ChatEditor {
 		}
 
 		return 0;
+	}
+
+	/**
+	 * Get the post the user is currently editing, viewing or navigating to.
+	 *
+	 * @return int Post ID or 0 when the request does not target a single post.
+	 */
+	private static function get_current_request_post_id() {
+		global $pagenow;
+
+		if ( ! \is_admin() ) {
+			return \is_singular() ? (int) \get_queried_object_id() : 0;
+		}
+
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only lookup used to build a link; edit access is checked by the caller.
+		if ( 'post.php' === $pagenow && isset( $_GET['post'] ) && \is_scalar( $_GET['post'] ) ) {
+			return \absint( $_GET['post'] );
+		}
+
+		// Site Editor links identify a page as `p=/page/<id>`.
+		if ( 'site-editor.php' === $pagenow && isset( $_GET['p'] ) && \is_string( $_GET['p'] ) ) {
+			$path = \sanitize_text_field( \wp_unslash( $_GET['p'] ) );
+			if ( \preg_match( '#^/page/(\d+)/?$#', $path, $matches ) ) {
+				return \absint( $matches[1] );
+			}
+		}
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+		return 0;
+	}
+
+	/**
+	 * Whether the current user can open a post in the block editor, where Editor Chat runs.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	private static function can_open_in_editor_chat( $post_id ) {
+		$status = \get_post_status( $post_id );
+		if ( ! $status || 'trash' === $status || ! \current_user_can( 'edit_post', $post_id ) ) {
+			return false;
+		}
+
+		return \function_exists( 'use_block_editor_for_post' ) && \use_block_editor_for_post( $post_id );
 	}
 
 	/**
