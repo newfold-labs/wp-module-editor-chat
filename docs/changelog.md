@@ -21,6 +21,10 @@ updated: 2026-11-06
 - **Classic (non–block) themes.** Admin bar and legacy Site Editor links open the **page block editor** with `referrer=nfd-editor-chat` (editable front page, else latest editable page, else new page). Users hitting `site-editor.php?referrer=nfd-editor-chat` on classic themes are redirected server-side. Post editor mode auto-opens the chat sidebar. Filter: `nfd_editor_chat_classic_theme_post_id`.
 - `localStorage` now only caches the open chat (24 hours) for reload recovery; the server table is the source of truth.
 
+### Fixed
+
+- **Classic (non–block) themes always opened the front page.** The admin bar link now opens the post being edited or viewed, Site Editor links with `p=/page/<id>` redirect to that page, and page navigation from the chat loads the page in the post editor.
+
 ## 2.1.12 (unreleased)
 
 ### Added

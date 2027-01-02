@@ -11,7 +11,7 @@ The module registers with the Newfold Module Loader via `bootstrap.php`. The hos
 
 ### Classic themes (Astra, Kadence, …)
 
-On **block themes**, the admin bar opens `site-editor.php?canvas=edit&referrer=nfd-editor-chat`. On **classic themes**, it opens the page block editor with the same referrer (`post.php` or `post-new.php?post_type=page`). Assets load only when `referrer=nfd-editor-chat` is present. Hosts may override the target page with filter **`nfd_editor_chat_classic_theme_post_id`** (post ID).
+On **block themes**, the admin bar opens `site-editor.php?canvas=edit&referrer=nfd-editor-chat`. On **classic themes**, it opens the page block editor with the same referrer (`post.php` or `post-new.php?post_type=page`). The page is chosen in this order: the filter below, the post being edited or viewed (if it uses the block editor), the static front page, the latest modified page, then a new page. Assets load only when `referrer=nfd-editor-chat` is present. Hosts may override the target page with filter **`nfd_editor_chat_classic_theme_post_id`** (post ID).
 
 ## Multi-brand behavior
 
